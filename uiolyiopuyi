@@ -1,0 +1,144 @@
+-- [[ 👑 V12.7 - THE ABSOLUTE MONARCH: ULTIMATE EDITION 👑 ]] --
+-- Cơ chế: Safe Init, Universal Compatibility, Admin Guard, Optimized Cache
+
+task.wait(2) -- Đảm bảo môi trường Game & UI đã sẵn sàng
+
+local p = game.Players.LocalPlayer
+local rs = game:GetService("RunService")
+local uis = game:GetService("UserInputService")
+
+-- ⚙️ CẤU HÌNH (ĐIỀN ID GROUP GAME VÀO ĐÂY)
+local GroupID = 0 
+_G.DayX = 5
+_G.AuraRange = 40
+_G.FlySpeed = 250
+_G.Running = true
+_G.AdminInServer = false 
+
+-- 🛡️ [1. BYPASS KICK TẦNG LÕI]
+pcall(function()
+    local mt = getrawmetatable(game); setreadonly(mt, false); local old = mt.__namecall
+    mt.__namecall = newcclosure(function(self, ...)
+        if getnamecallmethod() == "Kick" then return nil end
+        return old(self, unpack({...}))
+    end); setreadonly(mt, true)
+end)
+
+-- 🪵 [2. CACHE LỬA THÔNG MINH (CHỐNG GIẬT LAG)]
+local campfireCache = {}
+local function UpdateCache()
+    if not _G.Running then return end
+    campfireCache = {}
+    pcall(function()
+        local descendants = workspace:GetDescendants()
+        for i = 1, #descendants do
+            local v = descendants[i]
+            if v:IsA("ValueBase") and v.Name:lower():find("fuel") then
+                table.insert(campfireCache, v)
+            end
+        end
+    end)
+end
+UpdateCache()
+task.spawn(function() while _G.Running do task.wait(30) UpdateCache() end end)
+
+-- 🪽 [3. HÀM DỪNG HÀNH ĐỘNG KHẨN CẤP]
+local flying, bv = false, nil
+local function StopActions()
+    flying = false
+    if bv then bv:Destroy() bv = nil end
+    pcall(function()
+        for _, v in pairs(p.Character:GetDescendants()) do
+            if v:IsA("BasePart") then v.CanCollide = true end
+        end
+    end)
+end
+
+-- 🛡️ [4. ADMIN DETECTOR - KHÓA CHẾ ĐỘ HACK]
+local function CheckAdmin(player)
+    if (GroupID ~= 0 and player:GetRankInGroup(GroupID) > 100) or player.UserId == game.CreatorId then return true end
+    if player:GetAttribute("Admin") or player:GetAttribute("Moderator") then return true end
+    return false
+end
+
+local function OnPlayerAdded(newPlayer)
+    if CheckAdmin(newPlayer) then
+        _G.AdminInServer = true; _G.Running = false; StopActions()
+        pcall(function()
+            local gui = p:FindFirstChild("PlayerGui") or game:GetService("CoreGui")
+            local sg = Instance.new("ScreenGui", gui)
+            local txt = Instance.new("TextLabel", sg)
+            txt.Size = UDim2.new(1, 0, 0.3, 0); txt.Text = "⚠️ PHÁT HIỆN ADMIN: "..newPlayer.Name.."\nĐÃ TỰ THOÁT ĐỂ BẢO VỆ ACC!"; txt.TextColor3 = Color3.new(1,0,0); txt.TextScaled = true
+        end)
+        task.wait(1); p:Kick("\n🛡️ ANTI-ADMIN: Bảo vệ thành công!")
+    end
+end
+game.Players.PlayerAdded:Connect(OnPlayerAdded)
+for _, v in pairs(game.Players:GetPlayers()) do if v ~= p then OnPlayerAdded(v) end end
+
+-- 🚀 [5. VÒNG LẶP PHỤC HỒI TỨC THÌ]
+local function InstantLoop(name, t, func)
+    task.spawn(function()
+        while _G.Running do
+            local success, err = pcall(func)
+            if not success then rs.Heartbeat:Wait() else task.wait(t) end
+        end
+    end)
+end
+
+-- ⚔️ [6. SUPREME AURA (BỌC PCALL CHO CLICKDETECTOR)]
+InstantLoop("Aura", 0.15, function()
+    local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local objs = workspace:GetChildren()
+    for i = 1, math.min(#objs, 15) do
+        local v = objs[i]
+        local pos = (v:IsA("Model") and v.PrimaryPart and v.PrimaryPart.Position) or (v:IsA("BasePart") and v.Position)
+        if pos and (pos - hrp.Position).Magnitude < _G.AuraRange then
+            pcall(function()
+                local hum = v:FindFirstChildOfClass("Humanoid")
+                if hum and v ~= p.Character then hum.Health = 0 end
+                local cd = v:FindFirstChildOfClass("ClickDetector") or v.Parent:FindFirstChildOfClass("ClickDetector")
+                if cd then pcall(function() fireclickdetector(cd) end) end
+                local pp = v:FindFirstChildOfClass("ProximityPrompt") or v.Parent:FindFirstChildOfClass("ProximityPrompt")
+                if pp then pp.HoldDuration = 0; pp:InputHoldBegin(); pp:InputHoldEnd() end
+            end)
+        end
+    end
+end)
+
+-- 🔥 [7. STATS & SAFE FIRE VALUE]
+InstantLoop("Stats", 0.1, function()
+    local s = p:FindFirstChild("leaderstats") or p:FindFirstChild("Stats")
+    local d = s and (s:FindFirstChild("Day") or s:FindFirstChild("Days"))
+    if d then d.Value = d.Value + _G.DayX end
+    for _, fire in pairs(campfireCache) do
+        if fire and fire.Parent and fire:IsA("ValueBase") then fire.Value = 99999 end
+    end
+    game.Lighting.ClockTime = 14
+end)
+
+-- 🪽 [8. FLY (E) VÀ NOCLIP]
+uis.InputBegan:Connect(function(i, c)
+    if c or _G.AdminInServer then return end
+    if i.KeyCode == Enum.KeyCode.E then
+        flying = not flying
+        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+        if flying and hrp then
+            if bv then bv:Destroy() end
+            bv = Instance.new("BodyVelocity"); bv.MaxForce = Vector3.new(1e8,1e8,1e8); bv.Parent = hrp
+        else StopActions() end
+    end
+end)
+
+rs.RenderStepped:Connect(function()
+    if not _G.Running then return end
+    local char = p.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp and flying and bv then
+        bv.Velocity = workspace.CurrentCamera.CFrame.LookVector * _G.FlySpeed
+        for _, v in pairs(char:GetDescendants()) do if v:IsA("BasePart") then v.CanCollide = false end end
+    end
+    local hum = char and char:FindFirstChild("Humanoid")
+    if hum and hum.Health < 100 then hum.Health = 100 end
+end)
